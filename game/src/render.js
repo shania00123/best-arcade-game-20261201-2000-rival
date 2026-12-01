@@ -34,6 +34,17 @@ function drawArena(ctx) {
   for (let x = FIELD.wall + 80; x < FIELD.width - FIELD.wall; x += 80) { ctx.moveTo(x, FIELD.hudTop); ctx.lineTo(x, FIELD.height - 8); }
   for (let y = FIELD.hudTop + 80; y < FIELD.height - 8; y += 80) { ctx.moveTo(FIELD.wall, y); ctx.lineTo(FIELD.width - FIELD.wall, y); }
   ctx.stroke();
+  // Deterministic starfield so the arena reads as deep void, not an empty grid.
+  ctx.fillStyle = '#2a3468';
+  for (let i = 0; i < 110; i += 1) {
+    let h = Math.imul(i + 1, 2654435761) >>> 0;
+    h ^= h >> 13;
+    h = Math.imul(h, 1274126177) >>> 0;
+    h ^= h >> 16;
+    const sx = FIELD.wall + 12 + (h % (FIELD.width - FIELD.wall * 2 - 24));
+    const sy = FIELD.hudTop + 10 + ((h >>> 9) % (FIELD.height - FIELD.hudTop - 26));
+    ctx.fillRect(sx, sy, i % 5 === 0 ? 3 : 2, i % 5 === 0 ? 3 : 2);
+  }
   ctx.strokeStyle = '#e879ff';
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -102,29 +113,45 @@ function drawEnemy(ctx, enemy) {
 export function drawHud(ctx, state, best) {
   ctx.fillStyle = '#04050c';
   ctx.fillRect(0, 0, FIELD.width, FIELD.hudTop);
-  text(ctx, 'VOID HARVEST', 34, 40, 26, '#e879ff', 'left', true);
-  text(ctx, `SCORE ${state.score}`, 300, 40, 24, '#ffffff', 'left', true);
-  text(ctx, `BEST ${Math.max(best, state.score)}`, 530, 40, 20, '#9fb4d8', 'left', false);
-  text(ctx, `WAVE ${state.wave + 1}/${TOTAL_WAVES}`, 730, 40, 22, '#ffe45e', 'left', true);
-  text(ctx, `GEMS ${state.gems}`, 900, 40, 20, '#7ef0e0', 'left', true);
-  // HP bar and dash meter.
+  // Left corner: title over the wave number, so progress reads at a glance.
+  text(ctx, 'VOID HARVEST', 34, 24, 17, '#e879ff', 'left', true);
+  text(ctx, `WAVE ${state.wave + 1}/${TOTAL_WAVES}`, 34, 52, 25, '#ffe45e', 'left', true);
+  // Top centre: the score, with the persistent best under it.
+  text(ctx, `SCORE ${state.score}`, FIELD.width / 2, 38, 30, '#ffffff', 'center', true);
+  text(ctx, `BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 58, 14, '#9fb4d8', 'center', false);
+  // Harvest count beside the hull corner.
+  poly(ctx, [[866, 22], [874, 30], [866, 38], [858, 30]], '#7ef0e0');
+  text(ctx, `GEMS ${state.gems}`, 882, 38, 20, '#7ef0e0', 'left', true);
+  // Right corner: hull bar, hull numbers and the dash meter.
   ctx.fillStyle = '#1b2450';
-  ctx.fillRect(1010, 12, 230, 12);
+  ctx.fillRect(1010, 10, 230, 14);
   ctx.fillStyle = state.player.hp > 30 ? '#5ee88a' : '#ff5470';
-  ctx.fillRect(1010, 12, 230 * Math.max(0, state.player.hp / state.player.maxHp), 12);
-  text(ctx, `HP ${Math.ceil(state.player.hp)}`, 1010, 42, 16, '#9fb4d8', 'left', false);
+  ctx.fillRect(1010, 10, 230 * Math.max(0, state.player.hp / state.player.maxHp), 14);
+  text(ctx, `HP ${Math.ceil(state.player.hp)}/${state.player.maxHp}`, 1010, 44, 16, '#e8ecff', 'left', true);
   const dashReady = state.player.dashCooldown === 0;
-  text(ctx, dashReady ? 'DASH READY' : 'DASH', 1120, 42, 14, dashReady ? '#7ef0e0' : '#9fb4d8', 'left', false);
+  text(ctx, dashReady ? 'DASH READY' : 'DASH', 1240, 44, 14, dashReady ? '#7ef0e0' : '#9fb4d8', 'right', false);
   ctx.fillStyle = dashReady ? '#7ef0e0' : '#1b2450';
-  ctx.fillRect(1120, 46, 110, 6);
-  if (state.combo >= 3) text(ctx, `COMBO x${state.combo}`, FIELD.width / 2, 96, 26, '#ffb347', 'center', true);
+  ctx.fillRect(1130, 48, 110, 6);
+  // Combo meter under the top bar: multiplier plus the three-second decay bar.
+  if (state.combo >= 2) {
+    text(ctx, `COMBO x${state.combo}`, FIELD.width / 2, 94, 26, '#ffb347', 'center', true);
+    ctx.fillStyle = '#1b2450';
+    ctx.fillRect(FIELD.width / 2 - 110, 102, 220, 8);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(FIELD.width / 2 - 110, 102, 220 * Math.max(0, Math.min(1, state.comboTimer / 3)), 8);
+  }
   const boss = state.enemies.find((e) => e.kind === 'boss');
   if (boss) {
+    text(ctx, 'VOID LEVIATHAN', FIELD.width / 2, FIELD.height - 48, 20, '#e879ff', 'center', true);
     ctx.fillStyle = '#1b2450';
-    ctx.fillRect(340, FIELD.height - 34, 600, 14);
+    ctx.fillRect(290, FIELD.height - 40, 700, 16);
     ctx.fillStyle = '#e879ff';
-    ctx.fillRect(340, FIELD.height - 34, 600 * Math.max(0, boss.hp / boss.maxHp), 14);
-    text(ctx, 'VOID LEVIATHAN', FIELD.width / 2, FIELD.height - 42, 18, '#e879ff', 'center', true);
+    ctx.fillRect(290, FIELD.height - 40, 700 * Math.max(0, boss.hp / boss.maxHp), 16);
+    ctx.strokeStyle = '#e8ecff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(290, FIELD.height - 40); ctx.lineTo(990, FIELD.height - 40); ctx.lineTo(990, FIELD.height - 24); ctx.lineTo(290, FIELD.height - 24); ctx.closePath();
+    ctx.stroke();
   }
   text(ctx, `ENEMIES ${state.enemies.length + state.spawnQueue.length}`, FIELD.width - 40, FIELD.height - 18, 18, '#9fb4d8', 'right', false);
 }
@@ -165,13 +192,17 @@ export function drawGame(ctx, state, screen, best) {
   if (state.shake > 0) ctx.translate((state.shake % 3) - 1.5, (state.shake % 2) - 1);
   drawArena(ctx);
   for (const gem of state.gemsList) {
-    poly(ctx, [[gem.x, gem.y - 8], [gem.x + 6, gem.y], [gem.x, gem.y + 8], [gem.x - 6, gem.y]], '#7ef0e0');
+    poly(ctx, [[gem.x, gem.y - 10], [gem.x + 8, gem.y], [gem.x, gem.y + 10], [gem.x - 8, gem.y]], '#7ef0e0');
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(gem.x, gem.y, 2, 0, Math.PI * 2);
+    ctx.fill();
   }
   for (const enemy of state.enemies) drawEnemy(ctx, enemy);
   ctx.fillStyle = '#ffe45e';
-  for (const b of state.bullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill(); }
+  for (const b of state.bullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = '#b06bff';
-  for (const b of state.enemyBullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill(); }
+  for (const b of state.enemyBullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); }
   drawShip(ctx, state);
   for (const pt of state.particles) {
     ctx.globalAlpha = Math.max(0, 1 - pt.age / pt.life);
@@ -181,7 +212,9 @@ export function drawGame(ctx, state, screen, best) {
   ctx.globalAlpha = 1;
   for (const f of state.floaters) {
     ctx.globalAlpha = Math.max(0, 1 - f.age / f.life);
-    text(ctx, f.text, f.x, f.y, 20, f.colour, 'center', true);
+    // Keep score popups inside the arena so a kill at the wall never clips its number.
+    const fx = Math.max(95, Math.min(FIELD.width - 95, f.x));
+    text(ctx, f.text, fx, f.y, 22, f.colour, 'center', true);
   }
   ctx.globalAlpha = 1;
   ctx.restore();

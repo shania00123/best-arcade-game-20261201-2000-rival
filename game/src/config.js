@@ -6,11 +6,11 @@ export const TOTAL_WAVES = 10;
 export const SCORE = { chaser: 100, dart: 150, spitter: 200, tank: 350, boss: 2500, gem: 25, waveBonus: 400 };
 
 export const ENEMIES = {
-  chaser: { hp: 24, speed: 118, radius: 16, damage: 12, colour: '#ff5470', score: SCORE.chaser },
-  dart: { hp: 14, speed: 215, radius: 12, damage: 9, colour: '#ffb347', score: SCORE.dart },
-  spitter: { hp: 30, speed: 82, radius: 17, damage: 10, colour: '#b06bff', score: SCORE.spitter, shootEvery: 2.4, bulletSpeed: 260 },
-  tank: { hp: 130, speed: 52, radius: 28, damage: 22, colour: '#5ee88a', score: SCORE.tank },
-  boss: { hp: 950, speed: 44, radius: 54, damage: 30, colour: '#e879ff', score: SCORE.boss, shootEvery: 1.5, bulletSpeed: 240 },
+  chaser: { hp: 24, speed: 118, radius: 19, damage: 12, colour: '#ff5470', score: SCORE.chaser },
+  dart: { hp: 14, speed: 215, radius: 15, damage: 9, colour: '#ffb347', score: SCORE.dart },
+  spitter: { hp: 30, speed: 82, radius: 20, damage: 10, colour: '#b06bff', score: SCORE.spitter, shootEvery: 2.4, bulletSpeed: 260 },
+  tank: { hp: 130, speed: 52, radius: 32, damage: 22, colour: '#5ee88a', score: SCORE.tank },
+  boss: { hp: 950, speed: 44, radius: 60, damage: 30, colour: '#e879ff', score: SCORE.boss, shootEvery: 1.5, bulletSpeed: 240 },
 };
 
 // Each wave: counts per enemy kind. Wave 5 and 10 carry a boss.

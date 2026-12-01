@@ -1,7 +1,10 @@
 // Screenshot scenes: an autopilot flies the real simulation so every frame is genuine play.
+// The play frame is the densest mid-wave moment the autopilot reaches (several creature kinds,
+// gems, bullets and a live combo on screen together); the action frame is a boss wave with the
+// Leviathan's health bar up. Both are real moments from one seeded run, never staged by hand.
 import { FIELD, STEP } from './config.js';
 import { EVENT_OVER, EVENT_WIN } from './world.js';
-import { SCREEN_DRAFT, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
 
 // Autopilot: keep distance from the nearest creature, aim at it, fire, dash when crowded.
 function autopilot(state) {
@@ -44,45 +47,125 @@ function autopilot(state) {
     dash: nearestDist < 110,
   };
 }
-function playSeconds(world, seconds, stopAtDraft) {
+// Draft like a player building for the next wave: firepower first, then survival.
+const DRAFT_PRIORITY = ['twin', 'damage', 'rate', 'pierce', 'hull', 'dash', 'magnet', 'speed'];
+function chooseBestUpgrade(world) {
+  const draft = world.state.draft;
+  if (!draft) return;
+  let best = 0;
+  let bestRank = Infinity;
+  draft.forEach((up, i) => {
+    const rank = DRAFT_PRIORITY.indexOf(up.id);
+    if (rank >= 0 && rank < bestRank) { bestRank = rank; best = i; }
+  });
+  world.chooseUpgrade(best);
+}
+function playSeconds(world, seconds) {
   let events = 0;
   const steps = Math.floor(seconds / STEP);
   for (let i = 0; i < steps; i += 1) {
-    if (world.state.draft) {
-      if (stopAtDraft) break;
-      world.chooseUpgrade(0);
-    }
+    if (world.state.draft) chooseBestUpgrade(world);
     events = world.step(STEP, autopilot(world.state));
     if (events & (EVENT_OVER | EVENT_WIN)) break;
   }
   return events;
 }
-/** Stage cover (title over live wave), play (mid-wave combat), action (draft or boss pressure) or end (ship lost). */
+function kindCount(state) {
+  const kinds = new Set();
+  for (const enemy of state.enemies) kinds.add(enemy.kind);
+  return kinds.size;
+}
+// How much of the game one frame proves at a glance: bodies, variety, harvest, fire and combo.
+function densityScore(state) {
+  return state.enemies.length * 12
+    + kindCount(state) * 18
+    + state.gemsList.length * 4
+    + state.bullets.length * 3
+    + state.enemyBullets.length * 3
+    + state.floaters.length * 6
+    + Math.min(state.combo, 25) * 1.5
+    + state.particles.length * 0.3
+    - (state.player.hp < 30 ? 20 : 0);
+}
+// Keep the best genuine moment of the run so the frame can return to it for the render.
+function snapshot(state) {
+  return typeof structuredClone === 'function' ? structuredClone(state) : null;
+}
+function restore(state, snap) {
+  if (!snap) return;
+  for (const key of Object.keys(snap)) state[key] = snap[key];
+}
+/** Stage cover (title over live wave), play (dense mid-wave), action (boss wave) or end (ship lost). */
 export function stageShot(name, world) {
   world.reset();
   if (name === 'cover') {
-    playSeconds(world, 4, false);
+    // Title over a live, populated wave rather than an empty arena.
+    for (let i = 0; i < 15 / STEP; i += 1) {
+      if (world.state.draft) chooseBestUpgrade(world);
+      world.step(STEP, autopilot(world.state));
+      if (world.state.enemies.length >= 5 && world.state.score > 0) break;
+    }
     return { screen: SCREEN_TITLE, best: world.state.score };
   }
   if (name === 'play') {
-    // Stop the moment the arena is visibly populated, so the frame shows combat, not a spawn gap.
-    for (let i = 0; i < 60 / STEP; i += 1) {
-      if (world.state.draft) world.chooseUpgrade(0);
-      world.step(STEP, autopilot(world.state));
-      if (world.state.enemies.length >= 7 && world.state.bullets.length >= 2 && world.state.score > 0) break;
+    // Fly until a later wave fills the screen: four creature kinds, gems, bullets and combo together.
+    let best = null;
+    let bestScore = -1;
+    let excellent = false;
+    for (let i = 0; i < 200 / STEP; i += 1) {
+      if (world.state.draft) chooseBestUpgrade(world);
+      const events = world.step(STEP, autopilot(world.state));
+      if (events & (EVENT_OVER | EVENT_WIN)) break;
+      const s = world.state;
+      if (s.wave < 3 || s.enemies.length < 6) continue;
+      const score = densityScore(s);
+      if (score > bestScore) { bestScore = score; best = snapshot(s); }
+      if (s.enemies.length >= 10 && kindCount(s) >= 4 && s.gemsList.length >= 5
+        && s.bullets.length >= 4 && s.combo >= 10 && s.floaters.length >= 2 && s.player.hp >= 40) {
+        excellent = true;
+        break;
+      }
     }
+    if (!excellent) restore(world.state, best);
     return { screen: SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'action') {
-    // Play until the first draft opens so the frame shows the upgrade choice, a core depth beat.
-    playSeconds(world, 90, true);
-    if (world.state.draft) return { screen: SCREEN_DRAFT, best: world.state.score };
+    // Fly to the first boss wave and keep its fullest moment: Leviathan, escorts, radial fire, combo.
+    let best = null;
+    let bestScore = -1;
+    let excellent = false;
+    for (let i = 0; i < 240 / STEP; i += 1) {
+      if (world.state.draft) chooseBestUpgrade(world);
+      const events = world.step(STEP, autopilot(world.state));
+      if (events & (EVENT_OVER | EVENT_WIN)) break;
+      const s = world.state;
+      const boss = s.enemies.find((e) => e.kind === 'boss');
+      if (!boss) {
+        if (best && s.wave >= 5) break; // first boss wave is over; keep its best moment
+        continue;
+      }
+      const frac = boss.hp / boss.maxHp;
+      // A boss frame must show the fight in progress: the radial burst spread out, not still
+      // hidden in the boss's core, and the hull bar already bitten.
+      const spread = s.enemyBullets.filter((b) => Math.hypot(b.x - boss.x, b.y - boss.y) > 80).length;
+      const score = s.enemies.length * 12 + kindCount(s) * 15 + s.enemyBullets.length * 4 + spread * 8
+        + s.gemsList.length * 3 + s.bullets.length * 2 + s.floaters.length * 5
+        + Math.min(s.combo, 20) + (1 - frac) * 40 + (frac >= 0.3 && frac <= 0.9 ? 30 : 0);
+      if (score > bestScore) { bestScore = score; best = snapshot(s); }
+      if (s.enemies.length >= 5 && kindCount(s) >= 3 && spread >= 4
+        && s.gemsList.length >= 3 && s.combo >= 5 && s.floaters.length >= 1
+        && frac >= 0.3 && frac <= 0.9) {
+        excellent = true;
+        break;
+      }
+    }
+    if (!excellent) restore(world.state, best);
     return { screen: SCREEN_PLAY, best: world.state.score };
   }
   // end: earn a real score first, then fly into the swarm without firing until the ship is lost.
-  playSeconds(world, 18, false);
+  playSeconds(world, 18);
   for (let i = 0; i < 300 / STEP; i += 1) {
-    if (world.state.draft) world.chooseUpgrade(0);
+    if (world.state.draft) chooseBestUpgrade(world);
     const p = world.state.player;
     const target = world.state.enemies[0];
     const events = world.step(STEP, {

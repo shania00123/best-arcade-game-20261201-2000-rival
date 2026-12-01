@@ -30,7 +30,7 @@ export function createWorld(random) {
       state.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: random.range(0.25, 0.65), age: 0, colour, size: random.range(2, 5) });
     }
   }
-  function floater(x, y, text, colour) { state.floaters.push({ x, y, text, colour, age: 0, life: 0.85 }); }
+  function floater(x, y, text, colour) { state.floaters.push({ x, y, text, colour, age: 0, life: 1.15 }); }
   function spawnEnemy(kind) {
     const def = ENEMIES[kind];
     const edge = random.int(0, 3);
@@ -49,11 +49,11 @@ export function createWorld(random) {
     state.draft = null;
     const plan = WAVES[index];
     state.spawnQueue = [];
-    for (const kind of ['chaser', 'dart', 'spitter', 'tank', 'boss']) {
+    for (const kind of ['chaser', 'dart', 'spitter', 'tank']) {
       for (let i = 0; i < plan[kind]; i += 1) state.spawnQueue.push(kind);
     }
-    // Boss arrives after its escort so the frame reads as a boss fight, not a spawn pile.
-    state.spawnQueue.sort((a, b) => (a === 'boss' ? 1 : 0) - (b === 'boss' ? 1 : 0));
+    // The boss arrives partway through its escort, so reinforcements keep pressure on the boss fight.
+    for (let i = 0; i < plan.boss; i += 1) state.spawnQueue.splice(Math.floor(state.spawnQueue.length * 0.6), 0, 'boss');
     state.spawnTimer = 0;
     floater(FIELD.width / 2, 150, `WAVE ${index + 1}`, '#ffe45e');
   }
@@ -92,8 +92,9 @@ export function createWorld(random) {
     state.bestCombo = Math.max(state.bestCombo, state.combo);
     const gained = ENEMIES[enemy.kind].score + (state.combo - 1) * 10;
     state.score += gained;
-    burst(enemy.x, enemy.y, enemy.colour, enemy.kind === 'boss' ? 60 : 16, 320);
-    floater(enemy.x, enemy.y - enemy.radius, `+${gained}`, '#ffe45e');
+    burst(enemy.x, enemy.y, enemy.colour, enemy.kind === 'boss' ? 60 : 20, 320);
+    // Show the combo multiplier on the score popup so chained kills visibly pay for the risk.
+    floater(enemy.x, enemy.y - enemy.radius, state.combo >= 5 ? `+${gained} x${state.combo}` : `+${gained}`, '#ffe45e');
     const gemCount = enemy.kind === 'boss' ? 10 : enemy.kind === 'tank' ? 3 : 1;
     for (let i = 0; i < gemCount; i += 1) {
       state.gemsList.push({ x: enemy.x + random.range(-16, 16), y: enemy.y + random.range(-16, 16), vx: random.range(-60, 60), vy: random.range(-60, 60) });
@@ -159,11 +160,12 @@ export function createWorld(random) {
         }
         events |= EVENT_SHOOT;
       }
-      // Spawning trickles in so waves build pressure instead of arriving as one pile.
+      // Spawning trickles in so waves build pressure instead of arriving as one pile, and the
+      // trickle quickens every wave so later waves are visibly denser on screen, not just longer.
       state.spawnTimer -= dt;
       if (state.spawnQueue.length && state.spawnTimer <= 0) {
         spawnEnemy(state.spawnQueue.shift());
-        state.spawnTimer = 0.55;
+        state.spawnTimer = Math.max(0.18, 0.55 - state.wave * 0.045);
       }
       for (const enemy of state.enemies) {
         enemy.flash = Math.max(0, enemy.flash - dt);
