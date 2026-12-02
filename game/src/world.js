@@ -15,7 +15,7 @@ export const EVENT_WIN = 512;
 
 export function createWorld(random) {
   const state = {
-    score: 0, gems: 0, wave: 0, time: 0, shake: 0, over: false, won: false,
+    score: 0, gems: 0, wave: 0, time: 0, shake: 0, over: false, won: false, lives: PLAYER.lives,
     combo: 0, bestCombo: 0, comboTimer: 0, kills: 0,
     player: { x: FIELD.width / 2, y: FIELD.height / 2 + 60, vx: 0, vy: 0, angle: -Math.PI / 2, hp: PLAYER.maxHp, maxHp: PLAYER.maxHp, fireTimer: 0, dashTimer: 0, dashCooldown: 0, invuln: 0 },
     stats: { damage: PLAYER.bulletDamage, fireRate: PLAYER.fireRate, projectiles: 1, pierce: 0, speed: PLAYER.speed, dashCooldown: PLAYER.dashCooldown, magnet: 90 },
@@ -49,7 +49,7 @@ export function createWorld(random) {
     state.draft = null;
     const plan = WAVES[index];
     state.spawnQueue = [];
-    for (const kind of ['chaser', 'dart', 'spitter', 'tank']) {
+    for (const kind of ['chaser', 'dart', 'spitter', 'splitter', 'tank']) {
       for (let i = 0; i < plan[kind]; i += 1) state.spawnQueue.push(kind);
     }
     // The boss arrives partway through its escort, so reinforcements keep pressure on the boss fight.
@@ -82,8 +82,31 @@ export function createWorld(random) {
     state.combo = 0;
     state.shake = 8;
     burst(p.x, p.y, '#ff5470', 12, 260);
-    if (p.hp <= 0) { p.hp = 0; state.over = true; return EVENT_HURT | EVENT_OVER; }
+    if (p.hp <= 0) {
+      // A lost hull spends one life: respawn at centre with brief invulnerability, or end the run.
+      state.lives -= 1;
+      burst(p.x, p.y, '#ffffff', 36, 380);
+      if (state.lives <= 0) { p.hp = 0; state.over = true; return EVENT_HURT | EVENT_OVER; }
+      p.hp = p.maxHp;
+      p.x = FIELD.width / 2;
+      p.y = FIELD.height / 2 + 60;
+      p.invuln = 2;
+      floater(p.x, p.y - 40, `SHIP LOST — ${state.lives} ${state.lives === 1 ? 'LIFE' : 'LIVES'} LEFT`, '#ff5470');
+    }
     return EVENT_HURT;
+  }
+  // A splitter bursts into two fast chasers, so killing it up close trades one threat for two.
+  function spawnSplitterChildren(enemy) {
+    for (let i = 0; i < 2; i += 1) {
+      const a = random.range(0, Math.PI * 2);
+      const hp = ENEMIES.chaser.hp * (1 + state.wave * 0.09);
+      state.enemies.push({
+        kind: 'chaser', x: enemy.x + Math.cos(a) * 18, y: enemy.y + Math.sin(a) * 18,
+        vx: 0, vy: 0, hp, maxHp: hp, radius: 14, speed: ENEMIES.chaser.speed * 1.25,
+        damage: ENEMIES.chaser.damage, colour: ENEMIES.chaser.colour,
+        shootTimer: 0, wobble: random.range(0, Math.PI * 2), flash: 0,
+      });
+    }
   }
   function killEnemy(enemy) {
     state.kills += 1;
@@ -93,6 +116,7 @@ export function createWorld(random) {
     const gained = ENEMIES[enemy.kind].score + (state.combo - 1) * 10;
     state.score += gained;
     burst(enemy.x, enemy.y, enemy.colour, enemy.kind === 'boss' ? 60 : 20, 320);
+    if (enemy.kind === 'splitter') spawnSplitterChildren(enemy);
     // Show the combo multiplier on the score popup so chained kills visibly pay for the risk.
     floater(enemy.x, enemy.y - enemy.radius, state.combo >= 5 ? `+${gained} x${state.combo}` : `+${gained}`, '#ffe45e');
     const gemCount = enemy.kind === 'boss' ? 10 : enemy.kind === 'tank' ? 3 : 1;
@@ -104,7 +128,7 @@ export function createWorld(random) {
   return {
     state,
     reset() {
-      state.score = 0; state.gems = 0; state.time = 0; state.over = false; state.won = false;
+      state.score = 0; state.gems = 0; state.time = 0; state.over = false; state.won = false; state.lives = PLAYER.lives;
       state.combo = 0; state.bestCombo = 0; state.kills = 0; state.shake = 0;
       state.player = { x: FIELD.width / 2, y: FIELD.height / 2 + 60, vx: 0, vy: 0, angle: -Math.PI / 2, hp: PLAYER.maxHp, maxHp: PLAYER.maxHp, fireTimer: 0, dashTimer: 0, dashCooldown: 0, invuln: 0 };
       state.stats = { damage: PLAYER.bulletDamage, fireRate: PLAYER.fireRate, projectiles: 1, pierce: 0, speed: PLAYER.speed, dashCooldown: PLAYER.dashCooldown, magnet: 90 };

@@ -23,11 +23,29 @@ function poly(ctx, points, colour) {
   ctx.closePath();
   ctx.fill();
 }
+// Layered void nebulae: broad translucent colour fields so the arena reads as deep space at a glance.
+function drawNebula(ctx) {
+  const clouds = [
+    [300, 220, 150, 'rgba(88,52,180,0.13)'], [950, 180, 170, 'rgba(30,90,160,0.12)'],
+    [640, 470, 190, 'rgba(150,40,130,0.09)'], [180, 560, 120, 'rgba(20,120,130,0.11)'],
+    [1100, 540, 140, 'rgba(90,60,200,0.11)'],
+  ];
+  for (const [x, y, r, colour] of clouds) {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + r * 0.3, y - r * 0.2, r * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 function drawArena(ctx) {
   ctx.fillStyle = '#05060d';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.fillStyle = '#0a0d22';
   ctx.fillRect(FIELD.wall, FIELD.hudTop, FIELD.width - FIELD.wall * 2, FIELD.height - FIELD.hudTop - 8);
+  drawNebula(ctx);
   ctx.strokeStyle = '#1b2450';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -75,10 +93,26 @@ function drawShip(ctx, state) {
 function drawEnemy(ctx, enemy) {
   const colour = enemy.flash > 0 ? '#ffffff' : enemy.colour;
   const r = enemy.radius;
+  // Soft halo under every creature so threats stay bold and readable against the dark arena.
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.arc(enemy.x, enemy.y, r * 1.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   if (enemy.kind === 'chaser') {
     poly(ctx, [[enemy.x, enemy.y - r], [enemy.x + r, enemy.y + r], [enemy.x - r, enemy.y + r]], colour);
   } else if (enemy.kind === 'dart') {
     poly(ctx, [[enemy.x + r, enemy.y], [enemy.x - r, enemy.y - r * 0.6], [enemy.x - r * 0.4, enemy.y], [enemy.x - r, enemy.y + r * 0.6]], colour);
+  } else if (enemy.kind === 'splitter') {
+    // Splitter: a bright diamond shell around a twin core, telegraphing the two chasers inside.
+    poly(ctx, [[enemy.x, enemy.y - r], [enemy.x + r, enemy.y], [enemy.x, enemy.y + r], [enemy.x - r, enemy.y]], colour);
+    poly(ctx, [[enemy.x, enemy.y - r * 0.5], [enemy.x + r * 0.5, enemy.y], [enemy.x, enemy.y + r * 0.5], [enemy.x - r * 0.5, enemy.y]], '#05060d');
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(enemy.x - r * 0.22, enemy.y, r * 0.16, 0, Math.PI * 2);
+    ctx.arc(enemy.x + r * 0.22, enemy.y, r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
   } else if (enemy.kind === 'spitter') {
     ctx.fillStyle = colour;
     ctx.beginPath();
@@ -116,6 +150,16 @@ export function drawHud(ctx, state, best) {
   // Left corner: title over the wave number, so progress reads at a glance.
   text(ctx, 'VOID HARVEST', 34, 24, 17, '#e879ff', 'left', true);
   text(ctx, `WAVE ${state.wave + 1}/${TOTAL_WAVES}`, 34, 52, 25, '#ffe45e', 'left', true);
+  // Lives counted in the corner as ship icons, the classic arcade credit read.
+  text(ctx, 'LIVES', 250, 24, 15, '#9fb4d8', 'left', true);
+  for (let i = 0; i < state.lives; i += 1) {
+    const lx = 262 + i * 30;
+    poly(ctx, [[lx, 34], [lx + 10, 50], [lx - 10, 50]], '#4dc9ff');
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(lx, 45, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Top centre: the score, with the persistent best under it.
   text(ctx, `SCORE ${state.score}`, FIELD.width / 2, 38, 30, '#ffffff', 'center', true);
   text(ctx, `BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 58, 14, '#9fb4d8', 'center', false);
@@ -173,6 +217,9 @@ function drawDraft(ctx, state) {
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   text(ctx, `WAVE ${state.wave + 1} CLEARED — CHOOSE AN UPGRADE`, FIELD.width / 2, 190, 34, '#ffe45e', 'center', true);
   text(ctx, 'Press 1, 2 or 3, or click a card', FIELD.width / 2, 232, 21, '#9fb4d8', 'center', false);
+  // The run's build so far, so the draft reads as a real decision, not a menu.
+  const s = state.stats;
+  text(ctx, `BUILD  damage ${Math.round(s.damage)}  ·  fire rate ${s.fireRate.toFixed(1)}/s  ·  projectiles ${s.projectiles}  ·  pierce ${s.pierce}  ·  lives ${state.lives}`, FIELD.width / 2, 560, 21, '#7ef0e0', 'center', true);
   state.draft.forEach((up, i) => {
     const x = 190 + i * 310;
     ctx.fillStyle = '#0a0d22';

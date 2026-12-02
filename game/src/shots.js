@@ -4,7 +4,7 @@
 // Leviathan's health bar up. Both are real moments from one seeded run, never staged by hand.
 import { FIELD, STEP } from './config.js';
 import { EVENT_OVER, EVENT_WIN } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
+import { SCREEN_DRAFT, SCREEN_OVER, SCREEN_PLAY, SCREEN_WIN } from './render.js';
 
 // Autopilot: keep distance from the nearest creature, aim at it, fire, dash when crowded.
 function autopilot(state) {
@@ -95,17 +95,40 @@ function restore(state, snap) {
   if (!snap) return;
   for (const key of Object.keys(snap)) state[key] = snap[key];
 }
-/** Stage cover (title over live wave), play (dense mid-wave), action (boss wave) or end (ship lost). */
+/** Stage cover (densest action), draft (upgrade choice), action (boss wave) or end (ship lost). */
 export function stageShot(name, world) {
   world.reset();
-  if (name === 'cover') {
-    // Title over a live, populated wave rather than an empty arena.
-    for (let i = 0; i < 15 / STEP; i += 1) {
+  if (name === 'draft') {
+    // Fly until a later draft opens, so the frame proves the build decision mid-run.
+    for (let i = 0; i < 240 / STEP; i += 1) {
+      if (world.state.draft && world.state.wave >= 3) break;
       if (world.state.draft) chooseBestUpgrade(world);
-      world.step(STEP, autopilot(world.state));
-      if (world.state.enemies.length >= 5 && world.state.score > 0) break;
+      const events = world.step(STEP, autopilot(world.state));
+      if (events & (EVENT_OVER | EVENT_WIN)) break;
     }
-    return { screen: SCREEN_TITLE, best: world.state.score };
+    return { screen: SCREEN_DRAFT, best: world.state.score };
+  }
+  if (name === 'cover' || name === 'play') {
+    // The cover is the fullest genuine action frame: every creature kind, gems, fire and combo.
+    let best = null;
+    let bestScore = -1;
+    let excellent = false;
+    for (let i = 0; i < 220 / STEP; i += 1) {
+      if (world.state.draft) chooseBestUpgrade(world);
+      const events = world.step(STEP, autopilot(world.state));
+      if (events & (EVENT_OVER | EVENT_WIN)) break;
+      const s = world.state;
+      if (s.wave < 5 || s.enemies.length < 8) continue;
+      const score = densityScore(s);
+      if (score > bestScore) { bestScore = score; best = snapshot(s); }
+      if (s.enemies.length >= 12 && kindCount(s) >= 5 && s.gemsList.length >= 6
+        && s.bullets.length >= 5 && s.combo >= 15 && s.floaters.length >= 2 && s.player.hp >= 40) {
+        excellent = true;
+        break;
+      }
+    }
+    if (!excellent) restore(world.state, best);
+    return { screen: SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'play') {
     // Fly until a later wave fills the screen: four creature kinds, gems, bullets and combo together.

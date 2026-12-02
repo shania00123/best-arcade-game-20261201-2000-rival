@@ -61,7 +61,7 @@ function createRecorder(commands) {
 
 const shots = [
   { name: '1-cover.jpg', scene: 'cover' },
-  { name: '2-play.jpg', scene: 'play' },
+  { name: '2-draft.jpg', scene: 'draft' },
   { name: '3-action.jpg', scene: 'action' },
   { name: '4-end.jpg', scene: 'end' },
 ];
